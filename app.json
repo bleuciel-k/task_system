@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "Momentum",
+    "slug": "momentum",
+    "version": "0.1.0",
+    "scheme": "momentum",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#10141C"
+    },
+    "assetBundlePatterns": ["**/*"],
+    "android": {
+      "package": "com.momentum.adhd",
+      "adaptiveIcon": {
+        "backgroundColor": "#10141C"
+      },
+      "permissions": ["RECEIVE_BOOT_COMPLETED", "VIBRATE", "POST_NOTIFICATIONS"]
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.momentum.adhd"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-notifications",
+        {
+          "color": "#5B8DEF"
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
