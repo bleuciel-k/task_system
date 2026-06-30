@@ -21,19 +21,20 @@ export default function TabsLayout() {
         tabBarInactiveTintColor: colors.textFaint,
       }}
     >
+      {/* index is the default (first) tab — the task list. */}
       <Tabs.Screen
         name="index"
+        options={{
+          title: '할 일',
+          tabBarIcon: ({ color }) => <TabIcon icon="🗂️" color={color} />,
+        }}
+      />
+      <Tabs.Screen
+        name="now"
         options={{
           title: '지금',
           headerShown: false,
           tabBarIcon: ({ color }) => <TabIcon icon="🎯" color={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="later"
-        options={{
-          title: '아직 안 한 일',
-          tabBarIcon: ({ color }) => <TabIcon icon="🗂️" color={color} />,
         }}
       />
       <Tabs.Screen

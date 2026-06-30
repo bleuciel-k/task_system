@@ -2,254 +2,215 @@ import { useRouter } from 'expo-router';
 import * as Haptics from 'expo-haptics';
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { EnergyPicker } from '@/components/EnergyPicker';
-import { TimeDisc } from '@/components/TimeDisc';
 import { useStore } from '@/store/useStore';
+import { activeTasks, doneToday as doneTodayFn } from '@/store/derive';
 import { colors, energyColor, energyLabel } from '@/theme/colors';
-import { countActive, countDoneToday } from '@/store/derive';
+import type { Task } from '@/types';
 
-const SPRINTS = [5, 10, 15, 25]; // minute options for a focus sprint
-
-export default function NowScreen() {
-  const insets = useSafeAreaInsets();
+export default function TasksScreen() {
   const router = useRouter();
-
-  const energy = useStore((s) => s.energy);
-  const setEnergy = useStore((s) => s.setEnergy);
   const tasks = useStore((s) => s.tasks);
-  const completeStep = useStore((s) => s.completeStep);
-  const snoozeTask = useStore((s) => s.snoozeTask);
-  const markSurfaced = useStore((s) => s.markSurfaced);
-
-  // Recompute the single "now" task whenever tasks or energy change.
-  const pickNow = useStore((s) => s.pickNow);
-  const current = useMemo(() => pickNow(), [pickNow, tasks, energy]);
-
-  const activeCount = useMemo(() => countActive(tasks), [tasks]);
-  const doneToday = useMemo(() => countDoneToday(tasks), [tasks]);
-
-  const [sprintMin, setSprintMin] = useState(5);
-  const [running, setRunning] = useState(false);
-
-  const currentStep = current?.steps.find((s) => !s.done) ?? null;
-
-  // --- empty / done states (never shame, always invite) ---
-  if (!current || !currentStep) {
-    return (
-      <View style={[styles.container, { paddingTop: insets.top + 16 }]}>
-        <View style={styles.emptyWrap}>
-          <Text style={styles.emptyEmoji}>{activeCount === 0 && doneToday > 0 ? '🎉' : '🌱'}</Text>
-          <Text style={styles.emptyTitle}>
-            {activeCount === 0 && doneToday > 0
-              ? '지금은 비어 있어요'
-              : '아직 할 일이 없어요'}
-          </Text>
-          <Text style={styles.emptyBody}>
-            {doneToday > 0
-              ? `오늘 ${doneToday}가지를 해냈어요. 쉬어도 좋아요.`
-              : '딱 하나만 적어볼까요? 시작 부담은 제가 줄여줄게요.'}
-          </Text>
-          <Pressable style={styles.primaryBtn} onPress={() => router.push('/add')}>
-            <Text style={styles.primaryBtnText}>＋ 할 일 적기</Text>
-          </Pressable>
-        </View>
-      </View>
-    );
-  }
-
-  const tint = energyColor(current.energy);
+  const active = useMemo(() => activeTasks(tasks), [tasks]);
+  const doneToday = useMemo(() => doneTodayFn(tasks), [tasks]);
 
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={{ paddingTop: insets.top + 12, paddingBottom: 40 }}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Energy state — drives what's shown below */}
-      <View style={styles.headerRow}>
-        <Text style={styles.kicker}>지금 내 에너지</Text>
-        <Pressable onPress={() => router.push('/add')} hitSlop={12}>
-          <Text style={styles.addLink}>＋ 추가</Text>
-        </Pressable>
-      </View>
-      <View style={{ paddingHorizontal: 20 }}>
-        <EnergyPicker value={energy} onChange={setEnergy} />
-      </View>
+    <View style={styles.container}>
+      <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 120 }}>
+        {/* Reframe: not a pile of failures, just things waiting for the right moment. */}
+        <Text style={styles.intro}>
+          못 한 게 아니라, 아직 안 한 것들이에요. 빨간 경고도 벌점도 없어요.
+        </Text>
 
-      {/* The one thing */}
-      <View style={styles.card}>
-        <View style={[styles.energyTag, { backgroundColor: colors.surfaceAlt }]}>
-          <View style={[styles.dot, { backgroundColor: tint }]} />
-          <Text style={[styles.energyTagText, { color: tint }]}>
-            에너지 {energyLabel(current.energy)}에 맞는 일
+        {active.length === 0 ? (
+          <View style={styles.empty}>
+            <Text style={styles.emptyEmoji}>🌱</Text>
+            <Text style={styles.emptyText}>할 일을 하나 적어볼까요?</Text>
+            <Text style={styles.emptySub}>오른쪽 아래 ＋ 를 눌러 추가해요.</Text>
+          </View>
+        ) : (
+          active.map((task) => <TaskRow key={task.id} task={task} />)
+        )}
+
+        {doneToday.length > 0 && (
+          <>
+            <Text style={styles.sectionHeader}>오늘 해낸 것 · {doneToday.length}</Text>
+            {doneToday.map((t) => (
+              <View key={t.id} style={styles.doneRow}>
+                <Text style={styles.doneCheck}>✓</Text>
+                <Text style={styles.doneText}>{t.title}</Text>
+              </View>
+            ))}
+          </>
+        )}
+      </ScrollView>
+
+      {/* Floating add button — sits just above the bottom tab bar, right side. */}
+      <Pressable
+        style={styles.fab}
+        onPress={() => {
+          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          router.push('/add');
+        }}
+        accessibilityLabel="할 일 추가"
+      >
+        <Text style={styles.fabPlus}>＋</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function TaskRow({ task }: { task: Task }) {
+  const [open, setOpen] = useState(false);
+  const toggleStep = useStore((s) => s.toggleStep);
+  const deleteTask = useStore((s) => s.deleteTask);
+  const rebreakTask = useStore((s) => s.rebreakTask);
+  const breakingDown = useStore((s) => s.breakingDown);
+
+  const doneCount = task.steps.filter((s) => s.done).length;
+  const total = task.steps.length;
+  const tint = energyColor(task.energy);
+
+  return (
+    <View style={styles.row}>
+      <Pressable style={styles.rowHead} onPress={() => setOpen((o) => !o)}>
+        <View style={[styles.energyDot, { backgroundColor: tint }]} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.rowTitle}>{task.title}</Text>
+          <Text style={styles.rowMeta}>
+            {doneCount}/{total} 단계 · 에너지 {energyLabel(task.energy)}
           </Text>
         </View>
+        <Text style={styles.chevron}>{open ? '⌄' : '›'}</Text>
+      </Pressable>
 
-        <Text style={styles.taskTitle}>{current.title}</Text>
-
-        <Text style={styles.stepLabel}>지금 할 단 하나</Text>
-        <Text style={styles.stepText}>{currentStep.text}</Text>
-
-        <Pressable
-          style={styles.completeBtn}
-          onPress={() => {
-            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            completeStep(current.id, currentStep.id);
-            setRunning(false);
-          }}
-        >
-          <Text style={styles.completeBtnText}>✓ 이 단계 했어요</Text>
-        </Pressable>
+      {/* Calm progress bar — fills, never warns. */}
+      <View style={styles.progressTrack}>
+        <View
+          style={[
+            styles.progressFill,
+            { width: `${total ? (doneCount / total) * 100 : 0}%`, backgroundColor: tint },
+          ]}
+        />
       </View>
 
-      {/* Time Disc — visual, not numeric */}
-      <View style={styles.discWrap}>
-        <TimeDisc
-          durationSeconds={sprintMin * 60}
-          running={running}
-          onComplete={() => {
-            void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            setRunning(false);
-          }}
-        />
-
-        <View style={styles.sprintRow}>
-          {SPRINTS.map((m) => (
+      {open && (
+        <View style={styles.steps}>
+          {task.steps.map((step) => (
             <Pressable
-              key={m}
-              onPress={() => {
-                setSprintMin(m);
-                setRunning(false);
-              }}
-              style={[styles.sprintChip, sprintMin === m && styles.sprintChipActive]}
+              key={step.id}
+              style={styles.stepRow}
+              onPress={() => toggleStep(task.id, step.id)}
             >
-              <Text
-                style={[
-                  styles.sprintChipText,
-                  sprintMin === m && styles.sprintChipTextActive,
-                ]}
-              >
-                {m}분
+              <Text style={[styles.checkbox, step.done && styles.checkboxDone]}>
+                {step.done ? '✓' : ''}
+              </Text>
+              <Text style={[styles.stepText, step.done && styles.stepTextDone]}>
+                {step.text}
               </Text>
             </Pressable>
           ))}
+
+          <View style={styles.actions}>
+            <Pressable
+              style={styles.action}
+              disabled={breakingDown}
+              onPress={() => rebreakTask(task.id)}
+            >
+              <Text style={styles.actionText}>
+                {breakingDown ? '쪼개는 중…' : '↻ 더 작게 쪼개기'}
+              </Text>
+            </Pressable>
+            <Pressable style={styles.action} onPress={() => deleteTask(task.id)}>
+              <Text style={[styles.actionText, { color: colors.textFaint }]}>지우기</Text>
+            </Pressable>
+          </View>
         </View>
-
-        <Pressable
-          style={[styles.startBtn, running && styles.startBtnRunning]}
-          onPress={() => {
-            void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            if (!running) markSurfaced(current.id);
-            setRunning((r) => !r);
-          }}
-        >
-          <Text style={styles.startBtnText}>{running ? '잠깐 멈추기' : '▶ 지금 시작'}</Text>
-        </Pressable>
-
-        <Pressable
-          style={styles.snoozeBtn}
-          onPress={() => {
-            snoozeTask(current.id);
-            setRunning(false);
-          }}
-        >
-          <Text style={styles.snoozeBtnText}>지금 말고 · 다른 거 보여줘</Text>
-        </Pressable>
-      </View>
-    </ScrollView>
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bg },
+  intro: { color: colors.textMuted, fontSize: 14, lineHeight: 20, marginBottom: 16 },
 
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    marginBottom: 10,
-  },
-  kicker: { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
-  addLink: { color: colors.primary, fontSize: 15, fontWeight: '700' },
-
-  card: {
-    margin: 20,
-    padding: 22,
-    borderRadius: 24,
+  row: {
     backgroundColor: colors.surface,
+    borderRadius: 18,
     borderWidth: 1,
     borderColor: colors.border,
+    padding: 16,
+    marginBottom: 12,
   },
-  energyTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    marginBottom: 14,
+  rowHead: { flexDirection: 'row', alignItems: 'center' },
+  energyDot: { width: 10, height: 10, borderRadius: 5, marginRight: 12 },
+  rowTitle: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  rowMeta: { color: colors.textMuted, fontSize: 13, marginTop: 3 },
+  chevron: { color: colors.textFaint, fontSize: 20, paddingHorizontal: 6 },
+
+  progressTrack: {
+    height: 6,
+    backgroundColor: colors.surfaceAlt,
+    borderRadius: 3,
+    marginTop: 12,
+    overflow: 'hidden',
   },
-  dot: { width: 8, height: 8, borderRadius: 4, marginRight: 6 },
-  energyTagText: { fontSize: 12, fontWeight: '700' },
+  progressFill: { height: 6, borderRadius: 3 },
 
-  taskTitle: { color: colors.textMuted, fontSize: 16, fontWeight: '600' },
-  stepLabel: { color: colors.textFaint, fontSize: 13, marginTop: 18, marginBottom: 6 },
-  stepText: { color: colors.text, fontSize: 26, fontWeight: '800', lineHeight: 34 },
-
-  completeBtn: {
-    marginTop: 22,
-    backgroundColor: colors.successSoft,
-    borderRadius: 16,
-    paddingVertical: 16,
-    alignItems: 'center',
-  },
-  completeBtnText: { color: colors.success, fontSize: 17, fontWeight: '800' },
-
-  discWrap: { alignItems: 'center', marginTop: 8 },
-  sprintRow: { flexDirection: 'row', gap: 8, marginTop: 22 },
-  sprintChip: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 999,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
+  steps: { marginTop: 14, gap: 4 },
+  stepRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
+  checkbox: {
+    width: 24,
+    height: 24,
+    borderRadius: 8,
+    borderWidth: 2,
     borderColor: colors.border,
-  },
-  sprintChipActive: { backgroundColor: colors.surfaceAlt, borderColor: colors.primary },
-  sprintChipText: { color: colors.textMuted, fontWeight: '700' },
-  sprintChipTextActive: { color: colors.primary },
-
-  startBtn: {
-    marginTop: 22,
-    backgroundColor: colors.primary,
-    borderRadius: 999,
-    paddingVertical: 18,
-    paddingHorizontal: 56,
-  },
-  startBtnRunning: { backgroundColor: colors.surfaceAlt },
-  startBtnText: { color: '#fff', fontSize: 19, fontWeight: '800' },
-
-  snoozeBtn: { marginTop: 16, paddingVertical: 10 },
-  snoozeBtnText: { color: colors.textFaint, fontSize: 14, fontWeight: '600' },
-
-  // empty / done
-  emptyWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  emptyEmoji: { fontSize: 56, marginBottom: 16 },
-  emptyTitle: { color: colors.text, fontSize: 22, fontWeight: '800', marginBottom: 8 },
-  emptyBody: {
-    color: colors.textMuted,
-    fontSize: 15,
+    color: colors.success,
     textAlign: 'center',
     lineHeight: 22,
-    marginBottom: 28,
+    fontWeight: '800',
+    marginRight: 12,
   },
-  primaryBtn: {
+  checkboxDone: { borderColor: colors.success, backgroundColor: colors.successSoft },
+  stepText: { color: colors.text, fontSize: 15, flex: 1 },
+  stepTextDone: { color: colors.textFaint, textDecorationLine: 'line-through' },
+
+  actions: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 12 },
+  action: { paddingVertical: 8, paddingHorizontal: 4 },
+  actionText: { color: colors.primary, fontWeight: '700', fontSize: 14 },
+
+  sectionHeader: {
+    color: colors.textMuted,
+    fontSize: 13,
+    fontWeight: '700',
+    marginTop: 20,
+    marginBottom: 10,
+  },
+  doneRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8 },
+  doneCheck: { color: colors.success, fontWeight: '800', marginRight: 10, fontSize: 15 },
+  doneText: { color: colors.textFaint, fontSize: 15, textDecorationLine: 'line-through' },
+
+  empty: { alignItems: 'center', paddingVertical: 48 },
+  emptyEmoji: { fontSize: 44, marginBottom: 12 },
+  emptyText: { color: colors.textMuted, fontSize: 16, fontWeight: '600' },
+  emptySub: { color: colors.textFaint, fontSize: 13, marginTop: 6 },
+
+  // floating action button
+  fab: {
+    position: 'absolute',
+    right: 20,
+    bottom: 20,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     backgroundColor: colors.primary,
-    borderRadius: 999,
-    paddingVertical: 16,
-    paddingHorizontal: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    shadowOffset: { width: 0, height: 4 },
+    elevation: 6,
   },
-  primaryBtnText: { color: '#fff', fontSize: 17, fontWeight: '800' },
+  fabPlus: { color: '#fff', fontSize: 32, fontWeight: '700', lineHeight: 36, marginTop: -2 },
 });
