@@ -15,7 +15,7 @@ import { EnergyPicker } from '@/components/EnergyPicker';
 import { TimeDisc } from '@/components/TimeDisc';
 import { useStore } from '@/store/useStore';
 import { colors, energyColor, energyLabel } from '@/theme/colors';
-import { countActive, countDoneToday } from '@/store/derive';
+import { activeTasks, countActive, countDoneToday } from '@/store/derive';
 
 const SPRINTS = [10, 25, 45, 60]; // preset focus-sprint minutes; "그외" = custom
 
@@ -30,9 +30,24 @@ export default function NowScreen() {
   const snoozeTask = useStore((s) => s.snoozeTask);
   const markSurfaced = useStore((s) => s.markSurfaced);
 
-  // Recompute the single "now" task whenever tasks or energy change.
+  // The list of tasks the user wrote that are still in progress — what they can
+  // choose from in the Now view.
+  const active = useMemo(() => activeTasks(tasks), [tasks]);
+
+  // The app's energy-matched suggestion, recomputed when tasks/energy change.
   const pickNow = useStore((s) => s.pickNow);
-  const current = useMemo(() => pickNow(), [pickNow, tasks, energy]);
+  const suggested = useMemo(() => pickNow(), [pickNow, tasks, energy]);
+
+  // Let the user pick which of their tasks to do right now. When nothing is
+  // hand-picked (or the pick is no longer active), fall back to the suggestion.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const current = useMemo(() => {
+    if (selectedId) {
+      const chosen = active.find((t) => t.id === selectedId);
+      if (chosen) return chosen;
+    }
+    return suggested;
+  }, [selectedId, active, suggested]);
 
   const activeCount = useMemo(() => countActive(tasks), [tasks]);
   const doneToday = useMemo(() => countDoneToday(tasks), [tasks]);
@@ -82,13 +97,48 @@ export default function NowScreen() {
       {/* Energy state — drives what's shown below */}
       <View style={styles.headerRow}>
         <Text style={styles.kicker}>지금 내 에너지</Text>
-        <Pressable onPress={() => router.push('/add')} hitSlop={12}>
-          <Text style={styles.addLink}>＋ 추가</Text>
-        </Pressable>
       </View>
       <View style={{ paddingHorizontal: 20 }}>
         <EnergyPicker value={energy} onChange={setEnergy} />
       </View>
+
+      {/* Task picker — choose which of my tasks to do right now. The matcher's
+          suggestion is highlighted by default; tap any to take over. */}
+      {active.length > 1 && (
+        <View style={styles.pickerWrap}>
+          <Text style={styles.kicker}>지금 할 일 고르기</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.pickerRow}
+          >
+            {active.map((t) => {
+              const selected = t.id === current?.id;
+              return (
+                <Pressable
+                  key={t.id}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    setSelectedId(t.id);
+                    setRunning(false);
+                  }}
+                  style={[styles.taskChip, selected && styles.taskChipActive]}
+                >
+                  <View
+                    style={[styles.taskChipDot, { backgroundColor: energyColor(t.energy) }]}
+                  />
+                  <Text
+                    style={[styles.taskChipText, selected && styles.taskChipTextActive]}
+                    numberOfLines={1}
+                  >
+                    {t.title}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
 
       {/* The one thing */}
       <View style={styles.card}>
@@ -177,6 +227,7 @@ export default function NowScreen() {
           style={styles.snoozeBtn}
           onPress={() => {
             snoozeTask(current.id);
+            setSelectedId(null);
             setRunning(false);
           }}
         >
@@ -240,7 +291,24 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   kicker: { color: colors.textMuted, fontSize: 13, fontWeight: '600' },
-  addLink: { color: colors.primary, fontSize: 15, fontWeight: '700' },
+
+  pickerWrap: { marginTop: 20, paddingLeft: 20 },
+  pickerRow: { gap: 8, paddingTop: 10, paddingRight: 20 },
+  taskChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    maxWidth: 200,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 999,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  taskChipActive: { backgroundColor: colors.surfaceAlt, borderColor: colors.primary },
+  taskChipDot: { width: 8, height: 8, borderRadius: 4, marginRight: 8 },
+  taskChipText: { color: colors.textMuted, fontSize: 14, fontWeight: '600', flexShrink: 1 },
+  taskChipTextActive: { color: colors.text, fontWeight: '700' },
 
   card: {
     margin: 20,
