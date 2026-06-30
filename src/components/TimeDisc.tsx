@@ -15,12 +15,18 @@ interface Props {
 }
 
 /**
- * Time Disc — externalizes time for time-blind brains. A shrinking ring is far
+ * Time Disc — externalizes time for time-blind brains. A shrinking wedge is far
  * more visceral than the text "2 hours left": you can *see* time disappearing.
- * The remaining wedge drains clockwise as the timer runs.
+ *
+ * The bar is intentionally very thick — thick enough that the remaining time
+ * reads as a solid disc being eaten away (a pie/clock wipe) rather than a thin
+ * donut ring. The wedge drains *clockwise*, like a clock hand sweeping the
+ * remaining time away.
  */
 export function TimeDisc({ durationSeconds, running, size = 240, onComplete }: Props) {
-  const stroke = 18;
+  // Very thick stroke so the inner hole is small and it looks like a shrinking
+  // disc. Just enough hole is left in the middle for the countdown numerals.
+  const stroke = Math.round(size * 0.24);
   const radius = (size - stroke) / 2;
   const circumference = 2 * Math.PI * radius;
 
@@ -95,12 +101,14 @@ export function TimeDisc({ durationSeconds, running, size = 240, onComplete }: P
           r={radius}
           stroke={ringColor as any}
           strokeWidth={stroke}
-          strokeLinecap="round"
+          // Butt cap keeps the thick wedge edges clean, like a pie slice.
+          strokeLinecap="butt"
           fill="none"
           strokeDasharray={`${circumference} ${circumference}`}
           strokeDashoffset={strokeDashoffset as any}
-          // Start at 12 o'clock and drain clockwise.
-          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+          // Start at 12 o'clock; the mirror (scale -1 on x) makes the wedge
+          // drain *clockwise* — the emptied sector sweeps clockwise from the top.
+          transform={`translate(${size} 0) scale(-1 1) rotate(-90 ${size / 2} ${size / 2})`}
         />
       </Svg>
       <View style={styles.center} pointerEvents="none">
@@ -120,6 +128,6 @@ function formatClock(totalSeconds: number): string {
 const styles = StyleSheet.create({
   wrap: { alignItems: 'center', justifyContent: 'center' },
   center: { ...StyleSheet.absoluteFillObject, alignItems: 'center', justifyContent: 'center' },
-  time: { color: colors.text, fontSize: 48, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  time: { color: colors.text, fontSize: 38, fontWeight: '800', fontVariant: ['tabular-nums'] },
   caption: { color: colors.textMuted, fontSize: 14, marginTop: 4 },
 });
